@@ -4,6 +4,12 @@
 
 ## v1.21.0（GB/T 46939—2025 独立体质评估与食养衔接，2026-11-18）
 
+### README 与 GitHub 发布页整理（同版本后续文档，2026-12-27）
+
+- README 项目定位由“纯 Python 数据模型库”修订为本地优先、可自托管的完整 Web 系统与独立 Python 核心库，新增英文概览，并补充结构化照片复核、GB/T 46939—2025 体质评估、独立饮食建议、知识检索与趋势能力。
+- 明确“不调用模型、不处理图片、不发起 HTTP”只适用于 `src/` 核心库；Web／scripts 承担照片清洗和可选模型调用。库示例改用能区分 `unknown` 的 `assess()`，体质链路与隐私声明适用范围同步对齐当前实现。
+- GitHub About 更新为中英双语简介并设置 10 个仓库 topics；不改变仓库名称，不涉及医学规则、知识库正文、记录格式或程序代码。
+
 ### Web 请求门禁与管理认证边界整理（同版本后续重构，2026-12-24）
 
 - 按 [Issue #6](https://github.com/bonesyear/tcm-tongue-system/issues/6) 新增 `web/request_security.py`，以 `register_request_security()` 收拢 Host、写来源、welcome、远程私有访问四段固定策略，并向应用接回本机、管理会话、管理口令和管理访问四个谓词。保留 `security_guard → require_boot_ack` 注册顺序、LAN IP 延迟解析和回环／会话／口令的惰性短路，未新增请求事实对象、规则注册表或 WSGI 中间件。

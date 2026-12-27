@@ -1,8 +1,12 @@
 # 中医望诊系统（TCM Tongue System）
 
-基于经典经方学术体系的多维度中医望诊辨证系统：六维望诊（舌/头面/目/耳/手/皮肤）的规范化记录、评分、置信度与知识检索。
+本地优先、可自托管的六维中医望诊与体质食养辅助系统：覆盖舌面／舌底、头面、目、耳、手、皮肤的结构化观察、规则评分、红线复核、知识检索与趋势追踪。
 
-**纯 Python 数据模型库**——不绑定任何 LLM Agent 框架（Hermes / Codex / 其他均可接入）。
+**Web 系统 + 可独立使用的 Python 核心库。** `src/` 核心仅使用 Python 标准库，不绑定任何 LLM Agent 框架；Web 层支持使用者自配置的视觉模型与辨证模型，两者均可独立关闭。
+
+> **English overview**
+>
+> TCM Tongue System is a local-first, self-hosted workbench for six-area traditional Chinese medicine observation. It combines structured photo review, deterministic scoring, safety checks, GB/T 46939—2025 constitution assessment, diet guidance, evidence retrieval, and trend tracking. Vision and language models are optional and user-configured. Records and private or user-authored knowledge bases remain on the user's machine, except for content explicitly sent to the configured model provider. This is an assistive recording and review tool, not a medical diagnosis or prescribing system.
 
 当前版本见根目录 [VERSION](VERSION) 文件；变更历史详见 [CHANGELOG.md](CHANGELOG.md)。
 
@@ -10,18 +14,20 @@
 
 ## 这是什么
 
-一套望诊领域的 Python 模块，负责：
+系统提供完整 Web 工作流，也保留可独立集成的 Python 模块，主要负责：
 
+- **完整工作流**：拍照／上传 → 视觉模型结构化 → 人工修正 → 评分与红线复核 → 可选辨证报告
 - **维度规范**：六维望诊（舌/头面/目/耳/手/皮肤）的枚举定义与中英双向适配
 - **记录解析**：兼容 A 中文键 / B observations / C 顶层英文键的统一数据层
-- **定性→定量评分**：从自然语言描述到 0-10 分的映射引擎
+- **定性→定量评分**：从自然语言描述到 0-10 分的映射引擎，无法判读或词表外内容明确标为 `unknown`
+- **体质与食养**：按 GB/T 46939—2025 独立评估体质，直接生成饮食建议，不依赖辨证 LLM
 - **置信度与安全边界**：覆盖度→置信度→方剂建议安全控制
 - **知识检索**：Grep 优先 + 别名词典展开 + RAG 兜底的混合检索
-- **外置知识库**：通过 `TCM_KB_ROOT` 配置有权使用的私有内容；公开仓不再附带原文和别名词典
+- **外置知识库**：支持分类专用包与综合包，可导入有权使用的私有或自建内容；公开仓不附带原知识库正文和别名词典
 
-**它不做什么**：不调用 LLM API、不接收或上传图片、不发起任何 HTTP 请求——以上均由外层 Agent 负责。
+`src/` **核心库的边界**：不调用 LLM API、不接收或上传图片、不发起任何 HTTP 请求。照片清洗、模型调用与页面交互由 `web/`、`scripts/` 等外层模块承担；选择云端模型时，清洗后的照片和相关文本会发送给使用者显式配置的服务商。
 
-> ⚠️ **望诊质量与你接入的视觉模型直接相关。** 本库负责规范化、评分、置信度与检索，**不做图像判读**——「舌苔是腻还是腐」「舌色是淡红还是偏红」这类判断全部来自你配置的视觉模型。模型可能给出含糊、错位或漏判的描述；新 `assess*` 接口会把无法判读或词表外文本标为 `unknown`，旧 `score*` 接口为兼容仍返回 0，**不能把兼容值 0 当作确认正常**。请务必按下文「配置自己的视觉模型」完成接入，并做完核对步骤，不要跳过。
+> ⚠️ **望诊质量与你接入的视觉模型直接相关。** 核心库负责规范化、评分、置信度与检索，**不做图像判读**——「舌苔是腻还是腐」「舌色是淡红还是偏红」这类判断全部来自你配置的视觉模型。模型可能给出含糊、错位或漏判的描述；新 `assess*` 接口会把无法判读或词表外文本标为 `unknown`，旧 `score*` 接口为兼容仍返回 0，**不能把兼容值 0 当作确认正常**。请务必按下文「配置自己的视觉模型」完成接入，并做完核对步骤，不要跳过。
 
 ---
 
@@ -36,7 +42,7 @@
 > 交互版支持缩放、节点聚焦、关系追踪和源码证据查看。GitHub 不直接执行仓库内 HTML，请下载后用本机浏览器打开。
 
 - **望诊与辨证主链路**：浏览器 → Flask／Waitress → 核心规则引擎 → 统一知识检索 → 辨证报告引擎。
-- **独立体质与饮食链路**：国标体质评估直接驱动饮食建议，不依赖辨证 LLM 生成报告。
+- **独立体质与饮食链路**：GB/T 46939—2025 体质评估直接驱动饮食建议，不依赖辨证 LLM 生成报告。
 - **安全与数据边界**：模型只承担识图或辨证文本生成；评分、候选过滤、医学安全校验、条件写入与备份仍由本地程序执行。
 
 向导提交统一经 `web/wizard_submission.py` 的 `submit_wizard()` 处理，路由只负责鉴权、参数和响应映射。提交失败时按原始字节与版本条件补偿记录、草稿、照片和本事务登记且未被引用的快照；竞争版本不覆盖，补偿失败会明确诊断。记录、草稿或照片任一补偿失败时，本事务 pristine 与 wizard 快照及索引全部保留，不再清理。这是应用层的故障补偿，不是跨目录 ACID，也不承诺断电或进程强杀后的自动恢复。
@@ -129,7 +135,7 @@ python3 -m pytest tests/ -v       # 跑全部测试，确认环境 OK（自带�
 ```python
 from src.dimensions import VisionDimension
 from src.record import DailyRecord
-from src.scoring import score
+from src.scoring import assess
 from src.confidence import from_coverage, allows_formula
 
 # 解析 LLM 返回的望诊数据（dict 或 JSON 字符串；日期在记录的 date 字段里）
@@ -138,8 +144,10 @@ record = DailyRecord.parse(json_data)
 # 获取舌诊观察
 tongue_obs = record.get_observation(VisionDimension.TONGUE)
 
-# 评分（0 = 正常，10 = 极重度异常）
-scores = score(VisionDimension.TONGUE, tongue_obs)
+# 状态化评分：异常分值为 0–10；unknown / not_applicable 时分值为 None
+result = assess(VisionDimension.TONGUE, tongue_obs)
+print(result.state)  # normal / abnormal / unknown / not_applicable
+print(result.value)
 
 # 置信度
 level = from_coverage(record.get_covered_dimension_count())
@@ -148,7 +156,7 @@ print(allows_formula(level))  # True/False
 
 ### 接入你的 Agent
 
-源码不绑定任何框架。你需要补的唯一一件事是 **orchestration 层**：
+如果不使用随附的 Web 界面，可以在自己的 **orchestration 层** 复用核心模块：
 
 1. **拍照 → Vision API**：调你用的 Vision 模型（OpenAI 兼容多模态端点均可），让它产出结构化 JSON——推荐入口是 `scripts/vision_client.py observe`（内置与评分词表逐键对齐的封闭词表 prompt，配置见下文「配置自己的视觉模型」）
 2. **JSON → 数据层**：交给 `DailyRecord.parse()` 解析归一
@@ -249,10 +257,11 @@ docs/                      # 用户指南、架构分析、审查报告
 - **诊断体系：以《经方探源》为主，《中医诊断学》为辅**（2026-10-21 主人拍板）。
   辨证框架（三观→四证→六病、方证对应、安全红线里的戴阳/脱阳等）一律以
   《经方探源》为准绳；《中医诊断学》只提供舌象/体征的**词汇与量化层**
-  （评分词表、危重舌象形态识别）。九体质（学会标准）不进主流程。
+  （评分词表、危重舌象形态识别）。体质评估使用 GB/T 46939—2025，
+  走独立评估与饮食建议链路，不混入经方主辨证框架。
   词表逐条出处见 `docs/VOCAB_PROVENANCE_2026-10-16.md`；新增词条/判据必须
   先标出处再入库，**不得伪托**。
-- **纯 Python，零框架依赖**：核心 module 仅用标准库；matplotlib/numpy 仅周报画图可选
+- **核心纯 Python，零框架依赖**：`src/` 核心 module 仅用标准库；matplotlib/numpy 仅周报画图可选
 - **深 module / 浅 interface**：每个 module 用小 interface 背后藏大量行为
 - **安全边界可断言**：`allows_formula(LOW) == False` 把"宁缺毋滥"变成可执行测试
 - **框架层 LLM 无关**：`src/` 不 import 任何 LLM SDK、不绑定 provider；`scripts/vision_client.py` 是可插拔的识图脚本，按你在 `.env` 中配置的端点发起调用（默认配置仅作示例，可整体替换）
@@ -261,11 +270,11 @@ docs/                      # 用户指南、架构分析、审查报告
 
 ## 隐私与数据
 
-> 最后更新：2026-09-25。本声明适用于本仓库发布的代码（`src/`、`scripts/`），不涵盖使用者自行部署时新增的组件或第三方服务。
+> 最后更新：2026-12-27。本声明适用于本仓库发布的代码（`src/`、`scripts/`、`web/`），不涵盖使用者自行部署时新增的组件或第三方服务。
 
-**本项目方不收集、不存储、不接收你的任何数据**——本库无遥测、无统计上报、无向项目方或任何第三方的数据回传。你的数据只会在一种情况下离开本机：你主动配置并使用了云端视觉/语言模型服务（见下），此时数据的接收方是你自己选择的服务商，而非本项目。
+**本项目方不收集、不存储、不接收你的任何数据**——本仓库代码无遥测、无统计上报、无向项目方的数据回传。只有你主动配置并使用云端视觉／语言模型服务时，相关文本或清洗后的照片才会发送至你选择的服务商；发送范围由对应工作流决定，接收方不是本项目。
 
-- **数据流向由你掌控**：照片、望诊记录（`records/`）、图表（`charts/`）全部保存在你的机器上。`src/` 框架代码不发起任何网络请求、不含任何分析/追踪 SDK，也不硬编码任何 provider 或 endpoint。`scripts/vision_client.py` 只把照片与 prompt 发送到你**显式配置**的视觉模型端点（`VISION_BASE_URL` 必填，无默认第三方；支持兼容的本地服务）。上传和 CLI 图片会先按 EXIF 方向重排像素并剥离 GPS/设备元数据，再编码为 JPEG；模型只收到清洗后的字节。若你选用云端模型，处理后的图片与文本仍会传输至该服务商——是否采用云端服务、如何保护数据由你决定，API key 亦由你自备。
+- **数据流向由你掌控**：照片、望诊记录（`records/`）、图表（`charts/`）全部保存在你的机器上。`src/` 核心代码不发起任何网络请求、不含任何分析/追踪 SDK，也不硬编码任何 provider 或 endpoint。`scripts/vision_client.py` 只把照片与 prompt 发送到你**显式配置**的视觉模型端点（`VISION_BASE_URL` 必填，无默认第三方；支持兼容的本地服务）。Web 层的识图与辨证调用同样只使用你配置的端点，两类模型均可独立关闭。上传和 CLI 图片会先按 EXIF 方向重排像素并剥离 GPS/设备元数据，再编码为 JPEG；视觉模型只收到清洗后的字节。若你选用云端模型，处理后的图片与文本仍会传输至该服务商——是否采用云端服务、如何保护数据由你决定，API key 亦由你自备。
 - **备份默认不碰健康数据**：OSS 备份脚本只打包经过敏感路径筛选的 git 跟踪文件，排除 `records/`、`charts/`、配置与版权文件；需显式配置 `TCM_OSS_BUCKET`，未设置则拒绝上传。
 - **使用者的责任**：健康数据属敏感个人信息，请妥善保管本地目录与备份权限；若面向他人提供服务，请遵守当地个人信息保护法规。
 
