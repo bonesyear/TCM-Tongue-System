@@ -692,16 +692,19 @@ def _materialize_config(llm_cfg):
 
 def _snapshot_evidence(rec, config, kb_references):
     from src.retrieval import KB_CATEGORY_DEFS, inspect_kb
+    from kb_view import _uses_composite_layout
     use_unified = kb_references is None
     anchors = kb_evidence.REPORT_ANCHOR_TERMS
+    configured_roots = [config.kb_roots.get(category) for category in KB_CATEGORY_DEFS]
+    shared_roots = {root for root in configured_roots
+                    if root and configured_roots.count(root) > 1}
 
     def inspect_current(category):
         if config.use_default_kb:
             return inspect_kb()
         root = config.kb_roots.get(category)
-        shared = any(other != category and config.kb_roots.get(other) == root
-                     for other in KB_CATEGORY_DEFS)
-        return inspect_kb(root, category=None if shared else category)
+        composite = bool(root) and _uses_composite_layout(root, category, shared_roots)
+        return inspect_kb(root, category=None if composite else category, scope=category)
 
     kb_infos = {category: inspect_current(category) for category in KB_CATEGORY_DEFS}
     kb_categories = {}

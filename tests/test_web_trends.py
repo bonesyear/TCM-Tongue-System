@@ -532,6 +532,10 @@ def test_configured_kb_without_hits_has_distinct_status(tmp_path, data_root, mon
     root = tmp_path / 'kb'
     root.mkdir()
     (root / 'custom.md').write_text('没有相关锚词的合成内容\n', encoding='utf-8')
+    for directory in ('diagnostics', 'diet-lifestyle', 'formulas'):
+        (root / directory).mkdir()
+        (root / directory / 'custom.md').write_text(
+            '没有相关锚词的分类合成内容\n', encoding='utf-8')
     monkeypatch.delenv('TCM_KB_ROOT', raising=False)
     monkeypatch.setenv('LLM_API_KEY', 'sk-x')
     monkeypatch.setenv('LLM_MODEL', 'm')

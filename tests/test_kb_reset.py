@@ -126,6 +126,11 @@ def test_reset_disables_category_and_reupload_reactivates(tmp_path, monkeypatch)
 
 def test_reset_wins_over_legacy_without_touching_other_categories(tmp_path, monkeypatch):
     legacy = _original(tmp_path)
+    for category, directory in (('constitution', 'diagnostics'),
+                                ('diet', 'diet-lifestyle'), ('formula', 'formulas')):
+        target = legacy / directory / f'{category}.md'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f'{category} 综合库合成资料', encoding='utf-8')
     legacy_before = _snapshot(legacy)
     env = tmp_path / '.env'
     env.write_text(f'TCM_KB_ROOT={legacy}\nTCM_KB_ALLOW_EXTERNAL_KB=1\nVISION_DISABLED=1\nLLM_DISABLED=1\n', encoding='utf-8')

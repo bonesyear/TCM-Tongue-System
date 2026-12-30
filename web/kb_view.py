@@ -20,8 +20,9 @@ from src.retrieval import (
 from src.retrieval.synonym_loader import (
     MAX_SYNONYM_KEYS, MAX_SYNONYM_TERM_CHARS, MAX_SYNONYMS_PER_KEY,
 )
+from src.retrieval.kb_status import kb_file_category
 
-_VIEW_SCHEMA = 3
+_VIEW_SCHEMA = 4
 _CACHE_MARKER = ".kb-unified-cache-v1"
 _MAX_CACHED_VIEWS = 8
 _RETIRE_SECONDS = 3600
@@ -30,16 +31,37 @@ _STAGING_NAME = re.compile(r"^\.[0-9a-f]{64}\.staging-[A-Za-z0-9_]+$")
 
 
 def category_for_shared_file(relative, active):
-    first = relative.replace("\\", "/").split("/", 1)[0]
-    for category, directory in (("constitution", "diagnostics"),
-                                ("diet", "diet-lifestyle"), ("formula", "formulas")):
-        if first == directory:
-            return category
+    owner = kb_file_category(relative)
+    if owner is not None:
+        return owner
     if len(active) < len(KB_CATEGORY_DEFS):
         raise ValueError(f"共享综合知识库文件无法确定类别: {relative}；"
                          "缺类时请按 diagnostics/、diet-lifestyle/、formulas/ 分类"
                          "或改用分类专用根")
     return "composite"
+
+
+def _uses_composite_layout(root, owner, shared):
+    if root in shared:
+        return True
+    try:
+        with open(Path(root) / "kb.yaml", encoding="utf-8-sig") as handle:
+            for raw in handle:
+                key, separator, value = raw.partition(":")
+                if separator and key.strip() == "category":
+                    declared = value.split(" #", 1)[0].strip()
+                    if declared in set(KB_CATEGORY_DEFS) | {"composite"}:
+                        return declared == "composite"
+                    break
+    except (OSError, UnicodeError):
+        pass
+    root_path = Path(root)
+    for filename in list_kb_files(root):
+        relative = Path(filename).relative_to(root_path).as_posix()
+        assigned = kb_file_category(relative)
+        if assigned is not None and assigned != owner:
+            return True
+    return False
 
 
 def _build_view(active, view):
@@ -53,26 +75,17 @@ def _build_view(active, view):
     merged_map = {}
     for root in ordered_roots:
         root_path = Path(root)
+        root_owner = next(category for category, value in active.items()
+                          if value == root)
+        composite_layout = _uses_composite_layout(root, root_owner, shared)
         for filename in list_kb_files(root):
             # 与检索层共用同一文件枚举，包含目录名排除和链接处理语义。
             source = Path(filename)
             relative = source.relative_to(root_path).as_posix()
-            if root in shared:
+            if composite_layout:
                 owner = category_for_shared_file(relative, active)
-                if owner != "composite" and active.get(owner) != root:
-                    continue
             else:
-                owner = next(category for category, value in active.items()
-                             if value == root)
-                # 单一类别也可能回退到完整综合根；其他类别的标准目录不能
-                # 因根只被引用一次就当作专用内容并入，自定义专用目录不受影响。
-                first = relative.split("/", 1)[0]
-                if len(active) == 1 and any(
-                        first == directory and category != owner
-                        for category, directory in (("constitution", "diagnostics"),
-                                                    ("diet", "diet-lifestyle"),
-                                                    ("formula", "formulas"))):
-                    continue
+                owner = root_owner
             target = view / relative
             try:
                 if target.exists():
@@ -80,7 +93,23 @@ def _build_view(active, view):
                         raise ValueError(f"知识库路径类型冲突: {relative}")
                     if target.read_bytes() != source.read_bytes():
                         raise ValueError(f"重复且内容冲突的知识库文件: {relative}")
-                else:
+                parent = target.parent
+                while parent != view and not parent.exists():
+                    parent = parent.parent
+                if parent.exists() and not parent.is_dir():
+                    raise ValueError(f"知识库路径类型冲突: {relative}")
+                if composite_layout and owner != "composite" and active.get(owner) != root:
+                    continue
+                # 单一类别也可能回退到完整综合根；其他类别的标准目录不能
+                # 因根只被引用一次就当作专用内容并入，自定义专用目录不受影响。
+                first = relative.split("/", 1)[0]
+                if not composite_layout and len(active) == 1 and any(
+                        first == directory and category != owner
+                        for category, directory in (("constitution", "diagnostics"),
+                                                    ("diet", "diet-lifestyle"),
+                                                    ("formula", "formulas"))):
+                    continue
+                if not target.exists():
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(source, target)
             except (FileExistsError, NotADirectoryError, IsADirectoryError) as error:

@@ -127,7 +127,7 @@ def test_composite_and_split_have_identical_pipeline_golden(tmp_path, monkeypatc
                 assert info["revision"] == revisions[category]
                 assert info["domain_revisions"] == {domains[category]: revisions[category]}
             else:
-                assert info["file_count"] == 3
+                assert info["file_count"] == 1
                 assert info["revision"] == shared_revision
                 assert info["domain_revisions"] == {
                     domains[name]: revision for name, revision in revisions.items()}

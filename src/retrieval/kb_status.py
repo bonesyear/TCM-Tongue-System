@@ -17,6 +17,20 @@ KB_DOMAIN_DEFS = {
     "formula_pattern": "方证资料",
 }
 
+KB_CATEGORY_DIRECTORIES = {
+    "diagnostics": "constitution",
+    "diet-lifestyle": "diet",
+    "formulas": "formula",
+}
+
+
+def kb_file_category(relative, category=None):
+    """专用根使用声明类别；共享根按标准目录确定文件归属。"""
+    if category is not None:
+        return category
+    first = (relative or "").replace("\\", "/").split("/", 1)[0]
+    return KB_CATEGORY_DIRECTORIES.get(first)
+
 
 def kb_domain_for_path(relative, category=None):
     """按既有目录契约识别资料领域；专用根可用类别补足语义。"""
@@ -42,8 +56,17 @@ def _file_digest(path):
     return digest.hexdigest()
 
 
-def inspect_kb(kb_root=_UNSET, *, category=None):
-    """返回内容状态与领域版本；专用根由调用方显式声明类别。"""
+def _has_searchable_text(path):
+    try:
+        with open(path, encoding="utf-8-sig") as handle:
+            return bool(handle.read().strip())
+    except UnicodeError:
+        # 非 UTF-8 的告警与降级仍由既有检索路径处理。
+        return True
+
+
+def inspect_kb(kb_root=_UNSET, *, category=None, scope=None):
+    """状态与计数只计非空正文；scope 不改整库版本指纹。"""
     info = {"root": "", "status": "unconfigured", "file_count": 0,
             "revision": "", "error": ""}
     if kb_root is _UNSET:
@@ -62,11 +85,15 @@ def inspect_kb(kb_root=_UNSET, *, category=None):
     try:
         with os.scandir(root):
             pass
-        files = list_kb_files(root)
+        all_files = list_kb_files(root)
+        files = [path for path in all_files
+                 if (scope is None or kb_file_category(
+                     os.path.relpath(path, root).replace(os.sep, "/"), category) == scope)
+                 and _has_searchable_text(path)]
         if not files:
             info["status"] = "empty" if configured else "unconfigured"
             return info
-        paths = list(files)
+        paths = list(all_files)
         map_path = kb_map_path(root)
         if os.path.isfile(map_path):
             paths.append(map_path)
@@ -189,8 +216,8 @@ def inspect_kb_categories(config=None):
             info = {"root": root or "", "status": "unconfigured",
                     "file_count": 0, "revision": "", "error": ""}
         else:
-            owner = category if list(roots.values()).count(root) == 1 else None
-            info = inspect_kb(root, category=owner)
+            owner = category if specific else None
+            info = inspect_kb(root, category=owner, scope=category)
         info.update(category=category, label=definition["label"],
                     env_key=definition["env_key"], disabled=disabled,
                     self_disabled=self_disabled, group_disabled=group_disabled,

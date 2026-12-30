@@ -139,6 +139,25 @@ def test_valid_zip_uses_managed_copy_and_preserves_original(tmp_path):
     assert retrieved['synonyms_used'] == ['下利']
 
 
+@pytest.mark.parametrize('entries,detail', [
+    ([('README.md', '# 只有说明，不是检索正文\n')], 'README.md'),
+    ([('blank.md', ' \n\t\n')], '非空'),
+])
+def test_non_searchable_markdown_is_rejected_before_activation(tmp_path, entries, detail):
+    initial, _ = _import(tmp_path, _valid_zip())
+    assert initial['ok'] is True
+    managed_before = _snapshot(tmp_path / 'private_kb')
+    config_before = (tmp_path / '.env').read_bytes()
+
+    with pytest.raises(ValueError, match='可检索.*Markdown') as caught:
+        _import(tmp_path, _zip(entries))
+
+    assert detail in str(caught.value)
+    assert _snapshot(tmp_path / 'private_kb') == managed_before
+    assert (tmp_path / '.env').read_bytes() == config_before
+    _assert_no_transaction_dirs(tmp_path)
+
+
 def test_composite_import_clears_only_composite_disabled(tmp_path):
     envfile.write_env(str(tmp_path / '.env'), {
         'TCM_KB_COMPOSITE_DISABLED': '1',

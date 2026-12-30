@@ -9,7 +9,7 @@ import stat
 import zipfile
 
 from io_utils import write_lock
-from src.retrieval import invalidate_kb_caches
+from src.retrieval import invalidate_kb_caches, list_kb_files
 from src.retrieval.kb_paths import resolve_kb_root
 from src.retrieval.synonym_loader import load_map
 
@@ -80,7 +80,9 @@ def _extract(data, staging):
             if path.suffix.lower() == ".md" and text.strip():
                 has_markdown = True
     if not has_markdown:
-        raise ValueError("压缩包没有可用的 Markdown 知识库内容")
+        raise ValueError("压缩包没有可检索的非空 Markdown 正文")
+    if not list_kb_files(staging):
+        raise ValueError("压缩包只有 README.md 说明，没有可检索的 Markdown 正文")
     return count
 
 
@@ -182,7 +184,6 @@ def import_kb(upload, data_root, env_path, env_locked=False, write_env=None,
             os.makedirs(os.path.dirname(final), exist_ok=True)
             if category == "composite":
                 _preserve_composite_categories(staging, final, preserve)
-            from src.retrieval.grep_search import list_kb_files
             staging_signature = _tree_signature(staging)
             markdown_count = len(list_kb_files(staging))
             if category == "composite":

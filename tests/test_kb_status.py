@@ -66,8 +66,10 @@ def test_settings_and_local_report_explicitly_handle_no_kb(tmp_path, monkeypatch
 def test_category_specific_root_overrides_legacy_without_fallback(tmp_path):
     from src.retrieval import inspect_kb_categories
     legacy = tmp_path / 'legacy'
-    legacy.mkdir()
-    (legacy / 'legacy.md').write_text('综合库合成内容', encoding='utf-8')
+    (legacy / 'diagnostics').mkdir(parents=True)
+    (legacy / 'formulas').mkdir()
+    (legacy / 'diagnostics' / 'legacy.md').write_text('综合体质合成内容', encoding='utf-8')
+    (legacy / 'formulas' / 'legacy.md').write_text('综合方剂合成内容', encoding='utf-8')
     missing = tmp_path / 'missing-diet'
     categories = inspect_kb_categories({
         'TCM_KB_ROOT': str(legacy), 'TCM_KB_DIET_ROOT': str(missing),
@@ -167,8 +169,8 @@ def test_strict_mode_toggle_disables_and_restores_legacy_fallback(tmp_path, monk
     import envfile
     from src.retrieval import inspect_kb_categories
     legacy = tmp_path / 'legacy'
-    legacy.mkdir()
-    (legacy / 'legacy.md').write_text('综合库合成内容', encoding='utf-8')
+    (legacy / 'diet-lifestyle').mkdir(parents=True)
+    (legacy / 'diet-lifestyle' / 'legacy.md').write_text('综合食疗合成内容', encoding='utf-8')
     monkeypatch.delenv('TCM_KB_ROOT', raising=False)
     env = tmp_path / '.env'
     envfile.write_env(str(env), {
@@ -187,7 +189,7 @@ def test_strict_mode_toggle_disables_and_restores_legacy_fallback(tmp_path, monk
     assert config['TCM_KB_STRICT_CATEGORIES'] == '1'
     assert config['TCM_KB_ROOT'] == str(legacy)
     assert inspect_kb_categories(config)['diet']['status'] == 'unconfigured'
-    assert (legacy / 'legacy.md').is_file()
+    assert (legacy / 'diet-lifestyle' / 'legacy.md').is_file()
 
     response = client.post('/settings/kb/mode', data={})
     assert response.status_code == 302
@@ -201,8 +203,9 @@ def test_external_roots_ignored_by_default_and_managed_copies_auto_enable(tmp_pa
     import envfile
     import kb_import
     external = tmp_path / 'external'
-    external.mkdir()
+    (external / 'diagnostics').mkdir(parents=True)
     (external / 'old.md').write_text('旧库合成内容', encoding='utf-8')
+    (external / 'diagnostics' / 'external.md').write_text('外部体质合成内容', encoding='utf-8')
     original_bytes = (external / 'old.md').read_bytes()
     data_root = tmp_path / 'data'
     env = tmp_path / '.env'
@@ -330,6 +333,8 @@ def _assert_legacy_baseline(html):
 def test_legacy_report_hides_full_report_and_refs_without_constitution(tmp_path, monkeypatch):
     import envfile
     client, env = _legacy_report_client(tmp_path, monkeypatch)
+    record_path = tmp_path / 'data' / 'records' / 'daily' / '2026-06-25_analysis.json'
+    before = record_path.read_bytes()
     _assert_legacy_baseline(client.get('/record/2026-06-25').get_data(as_text=True))
 
     envfile.write_env(str(env), {'TCM_KB_CONSTITUTION_DISABLED': '1'})
@@ -339,6 +344,7 @@ def test_legacy_report_hides_full_report_and_refs_without_constitution(tmp_path,
     assert 'CONSTITUTION_SUMMARY' not in html
     assert '辨证报告·全案' not in html and 'FORMULA_MARKDOWN' not in html
     assert 'CONSTITUTION_REF' not in html
+    assert record_path.read_bytes() == before
 
 
 def test_diet_summary_is_hidden_with_constitution(tmp_path, monkeypatch):
@@ -383,6 +389,16 @@ def test_missing_formula_hides_full_report_but_keeps_other_summaries(tmp_path, m
     _assert_legacy_baseline(client.get('/record/2026-06-25').get_data(as_text=True))
 
 
+def _composite_with_all_categories(tmp_path):
+    composite = tmp_path / 'composite'
+    for category, directory in (('constitution', 'diagnostics'),
+                                ('diet', 'diet-lifestyle'), ('formula', 'formulas')):
+        target = composite / directory / f'{category}.md'
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(f'{category} 综合库合成资料\n', encoding='utf-8')
+    return composite
+
+
 def _assert_strict_report_cycle(tmp_path, monkeypatch, *, modern):
     """实际切换设置路由，验证两个方向的过期、恢复和重新生成入口。"""
     import json
@@ -390,9 +406,7 @@ def _assert_strict_report_cycle(tmp_path, monkeypatch, *, modern):
     from src.retrieval import inspect_kb, inspect_kb_categories
 
     client, env = _legacy_report_client(tmp_path, monkeypatch)
-    composite = tmp_path / 'composite'
-    composite.mkdir()
-    (composite / 'synthetic.md').write_text('综合库合成资料\n', encoding='utf-8')
+    composite = _composite_with_all_categories(tmp_path)
     envfile.write_env(str(env), {
         **{f'TCM_KB_{category.upper()}_ROOT': ''
            for category in ('constitution', 'diet', 'formula')},
@@ -454,9 +468,7 @@ def _assert_strict_report_regeneration(tmp_path, monkeypatch, *, modern):
     from src.retrieval import inspect_kb, inspect_kb_categories
 
     client, env = _legacy_report_client(tmp_path, monkeypatch)
-    composite = tmp_path / 'composite'
-    composite.mkdir()
-    (composite / 'synthetic.md').write_text('综合库合成资料\n', encoding='utf-8')
+    composite = _composite_with_all_categories(tmp_path)
     envfile.write_env(str(env), {
         **{f'TCM_KB_{category.upper()}_ROOT': ''
            for category in ('constitution', 'diet', 'formula')},
@@ -583,9 +595,7 @@ def test_switch_modern_report_staleness_and_restore(tmp_path, monkeypatch):
     assert response.status_code == 200
     assert '报告已过期' not in client.get('/record/2026-06-25').get_data(as_text=True)
 
-    composite = tmp_path / 'composite'
-    composite.mkdir()
-    (composite / 'synthetic.md').write_text('综合库合成资料\n', encoding='utf-8')
+    composite = _composite_with_all_categories(tmp_path)
     envfile.write_env(str(env), {
         **{f'TCM_KB_{category.upper()}_ROOT': ''
            for category in ('constitution', 'diet', 'formula')},
@@ -612,9 +622,12 @@ def test_switches_control_local_sections_without_changing_dedicated_roots(tmp_pa
     constitution = tmp_path / 'constitution'
     diet = tmp_path / 'diet'
     composite = tmp_path / 'composite'
-    for root in (constitution, diet, composite):
+    for root in (constitution, diet):
         root.mkdir()
         (root / 'content.md').write_text('合成内容', encoding='utf-8')
+    (composite / 'diagnostics').mkdir(parents=True)
+    (composite / 'diagnostics' / 'content.md').write_text(
+        '综合体质合成内容', encoding='utf-8')
     monkeypatch.delenv('TCM_KB_ROOT', raising=False)
     env = tmp_path / '.env'
     envfile.write_env(str(env), {
