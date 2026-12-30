@@ -355,7 +355,7 @@ class DailyRecord:
                 paths = INDICATOR_REGISTRY.for_field(source_dim, source).paths
                 path = paths.get(shape_key) or paths.get("B") or paths.get("A") or []
                 value = _dig(self._dimension_root(source_dim), path)
-                if value:
+                if value in alias["values"]:
                     result[source] = value
         self._warn_if_mixed_shape(dim, root)
         return INDICATOR_REGISTRY.normalize_observation(dim, result)

@@ -2,11 +2,19 @@
 from __future__ import annotations
 
 import hashlib
+import re
 
 from src.constitution_assessment import CONSTITUTIONS
 
 ALLOWED_KINDS = {"日常食材", "药食同源药材", "食养原则"}
 AMOUNT_PREFIXES = ("主要材料：", "材料与制法：", "用法用量：", "用法用量与禁忌：")
+MATERIAL_PREFIXES = ("主要材料：", "材料与制法：")
+_MATERIAL_PLACEHOLDERS = {
+    "无", "未知", "暂无", "未提供", "材料未提供", "未提供材料", "未载明",
+    "资料未载明", "待补充", "待完善",
+}
+_QUANTITY_MARK_RE = re.compile(
+    r"[0-9０-９一二三四五六七八九十百千万两数]|适量|少许|若干|未提供|未载明")
 
 
 def candidate_id(ref):
@@ -19,6 +27,20 @@ def candidate_id(ref):
 def _field(parts, prefix):
     values = [part[len(prefix):].strip() for part in parts if part.startswith(prefix)]
     return values[0] if len(values) == 1 else ""
+
+
+def _material_state(parts):
+    values = [part for part in parts if part.startswith(MATERIAL_PREFIXES)]
+    if not values:
+        return "缺少材料字段", False
+    if len(values) != 1:
+        return "材料字段重复或冲突", False
+    value = values[0].split("：", 1)[1].strip()
+    if not value:
+        return "材料字段为空", False
+    if value.strip(" 。；;，,") in _MATERIAL_PLACEHOLDERS:
+        return "材料仅为占位词", False
+    return "", not _QUANTITY_MARK_RE.search(value)
 
 
 def describe_candidate(ref):
@@ -57,7 +79,24 @@ def describe_candidate(ref):
                or "资料未载明")
     principle = _field(parts, "原则：") or _field(parts, "忠实摘要：")
     domain = str(ref.get("domain", ""))
-    complete = bool(principle) if kind == "食养原则" else bool(method and usage)
+    material_reason, amount_missing = _material_state(parts)
+    degrade_reason = ""
+    if kind == "食养原则":
+        complete = bool(principle)
+        amount_missing = False
+        if not complete:
+            degrade_reason = "缺少食养原则正文"
+    elif kind in ("日常食材", "药食同源药材"):
+        reasons = [material_reason] if material_reason else []
+        if not method:
+            reasons.append("缺少制作方法")
+        if not usage:
+            reasons.append("缺少用法")
+        degrade_reason = "；".join(reasons)
+        complete = not reasons
+    else:
+        complete = bool(method and usage)
+        amount_missing = False
     selectable = bool(kind and boundary and constitution and domain == "diet" and complete)
     return {
         "id": candidate_id(ref), "category": category or "diet", "domain": domain,
@@ -67,7 +106,8 @@ def describe_candidate(ref):
         "source": f"{file_name}:{line}", "constitution": constitution,
         "boundary": boundary, "nature": _field(parts, "性味：") or "资料未载明",
         "method": method, "usage": usage, "purpose": purpose,
-        "principle": principle}
+        "principle": principle, "degrade_reason": degrade_reason,
+        "amount_missing": amount_missing}
 
 
 def build_candidate_inventory(refs):
@@ -108,6 +148,8 @@ def candidate_to_advice(item):
         "boundary": item["boundary"],
         "safety_note": MED_WARNING if item["kind"] == "药食同源药材" else "",
     }
+    if item["kind"] != "食养原则" and item.get("amount_missing"):
+        output["amount_note"] = "原始数量未提供"
     group = "med_foods" if item["kind"] == "药食同源药材" else "daily_foods"
     return group, output
 

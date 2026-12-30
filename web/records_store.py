@@ -23,6 +23,7 @@ from src.indicators import (
     REFERENCE_FIELDS, REVIEW_FIELDS,
 )
 from src.record import DailyRecord
+from src.confidence import current_confidence
 from src.observations import (
     UNKNOWN_OBSERVATION_MARK, SCHEMA_VERSION, capture_observation,
 )
@@ -1050,7 +1051,7 @@ def record_detail(rec: DailyRecord, date_str=None) -> dict:
         "weekday": weekday_cn(identity_date) if identity_date else "",
         "coverage": covered_n,
         "coverage_total": len(DIMENSIONS),
-        "confidence": rec.get_confidence(),
+        "confidence": current_confidence(rec.get_confidence(), covered_n),
         "version": rec.get_version(),
         "corrected": bool(rec.raw.get("manually_corrected")),
         "dims": dims,

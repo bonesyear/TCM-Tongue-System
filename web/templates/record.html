@@ -557,7 +557,7 @@
       <article class="diet-entry-card">
         <div class="diet-entry-title"><h4>{{ item.short_name }}</h4><span class="diet-kind">日常膳食</span></div>
         <dl>
-          <dt>材料与原始分量</dt><dd>{{ item.amount }}</dd>
+          <dt>材料与原始分量</dt><dd>{{ item.amount }}{% if item.amount_note %}<span class="muted">（{{ item.amount_note }}）</span>{% endif %}</dd>
           <dt>制作方法</dt><dd>{{ item.method }}</dd>
           <dt>用法</dt><dd>{{ item.usage }}</dd>
           <dt>性味</dt><dd>{{ item.nature }}</dd>
@@ -577,7 +577,7 @@
       <div class="diet-entry-title"><h4>{{ item.short_name }}</h4><span class="diet-kind">药膳 · 含药材</span></div>
       <div class="diet-med-note">{{ item.safety_note }}</div>
       <dl>
-        <dt>材料与原始分量</dt><dd>{{ item.amount }}</dd>
+        <dt>材料与原始分量</dt><dd>{{ item.amount }}{% if item.amount_note %}<span class="muted">（{{ item.amount_note }}）</span>{% endif %}</dd>
         <dt>制作方法</dt><dd>{{ item.method }}</dd>
         <dt>用法</dt><dd>{{ item.usage }}</dd>
         <dt>性味</dt><dd>{{ item.nature }}</dd>
@@ -597,7 +597,7 @@
     <summary>候选资料（未自动采用）</summary>
     <ol class="kb-list">
       {% for item in diet_view.candidates %}
-      <li class="kb-item"><b>{{ item.full_name }}</b><div class="kb-meta">{{ item.source }}</div><p>{{ item.excerpt }}</p></li>
+      <li class="kb-item"><b>{{ item.full_name }}</b><div class="kb-meta">{{ item.source }}</div>{% if item.degrade_reason %}<div class="kb-meta">未自动采用：{{ item.degrade_reason }}</div>{% endif %}<p>{{ item.excerpt }}</p></li>
       {% endfor %}
     </ol>
   </details>

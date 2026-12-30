@@ -145,6 +145,8 @@
 - 问诊统一经 `DailyRecord.get_inquiry_answers()` 读取，契约总数为 17；观察写入复用
   `records_store.validate_field_value()`，正式清空用 `action=clear` 并留修正审计。
   识图异常类型/词表外值保留 `_raw` 并列 `_type_errors`，注记单独放 `_notes`；不得转成已确认观察。
+  跨维度别名只在值命中登记项时迁移，不得在迁移前整段复制源字段；真实双维观察分别保留。旧档有效自报置信度与当前覆盖
+  推断经 `confidence.current_confidence()` 取更严格者供页面和报告展示，原始记录不改写，阈值不变。
   文本规范化走 `src/textnorm.py`，不对整串盲目 NFKC。详见 `docs/MIGRATION_2026-10-27_B14.md`。
 - 医学安全校验必须覆盖 `DailyRecord.get_formula_material()` 的结构化方剂与报告段落；
   LOW 禁具体方剂，非 HIGH 禁具体剂量。Web 写入口不得按 emoji 过滤 errors；
@@ -153,6 +155,8 @@
 - 红线裁决统一走 `src/danger_review.py`：`danger_token` 绑定当前触发与证据，
   首次/过期确认返回 409；`dismiss` 不等于 `not_triggered`，`clear` 只在证据消失时追加。
   merge 不允许 dismiss 未触及旧项；裁决历史纳入报告指纹。详见 `docs/MIGRATION_2026-10-28_B15.md`。
+  报告的禁忌反向核对复用 `text_analysis.find_term()`，分别保留已观测、明确否定与未提供；组合预警结果不替代逐项证据，
+  不改变预警规则或阈值。
 - 恢复只走当前代 pristine 与 restore 安全备份，不按本地时间选最早备份；报告保留。
   上传必须经 `photo_store` 清洗并暂存，提交成功才转正并备份旧图，禁止直接 `file.save` 覆盖。
   `/wizard/submit` 只经 `web/wizard_submission.py` 的 `submit_wizard()` 进入提交事务，路由仅鉴权、
@@ -275,7 +279,9 @@
   2026-11-30 起饮食建议由 `web/diet_view.py` 从当前有效国标体质评估和当前食疗库实时生成；仅正式 `completed`
   且校验通过的评估进入，平和质接受“是／基本是”，偏颇体质接受“是／倾向是”。当前检索到且 `selectable`
   的候选全部由 `diet_control.candidate_to_advice()` 从同条原文组装并按体质分组，不让 LLM 选择，不新增医学排序。
-  原则必须有正文，具体方案必须有制法和用法；不完整项只进入折叠的中性候选区。独立卡片紧跟体质评估，完成评估返回
+  原则必须有正文，具体方案必须有可辨认且唯一的材料字段、制法和用法；材料为空、占位、重复／冲突或仅有用法用量时只进入
+  中性候选区并给出具体理由。缺数量保留原材料并显示 `amount_note=原始数量未提供`，不猜数量；原则不套用材料门槛。
+  独立卡片紧跟体质评估，完成评估返回
   `#constitution-diet`；普通 GET 不调用模型、不写记录、不创建备份、不写失败隔离，也不新增饮食快照。
   体质评估弹窗标题右侧保留真实文字“关闭”按钮，按钮与原生 `cancel` 共用 `dismissConstitution()`；合法 `returnDate`
   返回来源记录 `#constitution-assessment`，缺失或非法日期仅关闭并留在向导，焦点回到 `#constitution-open`。

@@ -1,6 +1,7 @@
 import copy
 
-from diet_control import build_candidate_inventory, candidate_id, describe_candidate
+from diet_control import (
+    assemble_automatic_diet, build_candidate_inventory, candidate_id, describe_candidate)
 
 
 def ref(text=None, **changes):
@@ -130,6 +131,46 @@ def test_recipe_missing_method_or_usage_is_candidate_only():
         result = assembled([candidate_id(source)], [source])
         assert result["status"] == "candidate_only"
         assert result["diet_advice"] == {"daily_foods": [], "med_foods": [], "avoid": []}
+
+
+@pytest.mark.parametrize("kind", ["日常食材", "药食同源药材"])
+@pytest.mark.parametrize("old,new,reason", [
+    ("｜主要材料：合成食材 10 克", "", "缺少材料字段"),
+    ("主要材料：合成食材 10 克", "主要材料：", "材料字段为空"),
+    ("主要材料：合成食材 10 克", "主要材料：未提供", "材料仅为占位词"),
+    ("｜制作方法：", "｜主要材料：另一合成食材｜制作方法：", "材料字段重复或冲突"),
+    ("主要材料：", "用法用量：", "缺少材料字段"),
+])
+def test_recipe_requires_recognizable_unambiguous_materials(kind, old, new, reason):
+    text = ref()["excerpt"].replace("条目类型：日常食材", f"条目类型：{kind}")
+    source = ref(text.replace(old, new))
+    item = describe_candidate(source)
+    result = assemble_automatic_diet(build_candidate_inventory([source]), {"气虚质"})
+    assert item["selectable"] is False
+    assert reason in item["degrade_reason"]
+    assert item["excerpt"] == source["excerpt"]
+    assert result["selected_ids"] == []
+    assert len(result["candidates"]) == 1
+
+
+def test_material_names_without_quantity_keep_an_explicit_missing_marker():
+    source = ref(ref()["excerpt"].replace("合成食材 10 克", "合成食材"))
+    item = describe_candidate(source)
+    assert item["selectable"] is True
+    result = assemble_automatic_diet([item], {"气虚质"})
+    output = result["diet_advice"]["daily_foods"][0]
+    assert output["amount"] == "主要材料：合成食材"
+    assert output["amount_note"] == "原始数量未提供"
+    assert "10 克" not in output["amount"]
+
+
+def test_legacy_combined_material_field_remains_eligible():
+    source = ref(ref()["excerpt"].replace("主要材料：", "材料与制法："))
+    item = describe_candidate(source)
+    assert item["selectable"] is True
+    assert item["amount_text"] == "材料与制法：合成食材 10 克"
+    result = assemble_automatic_diet([item], {"气虚质"})
+    assert result["selected_ids"] == [item["id"]]
 
 
 def test_v2_method_usage_and_purpose_cannot_be_altered():
@@ -752,6 +793,25 @@ def test_controlled_diet_status_page_candidate_only(tmp_path, diet_mode):
     assert "项目边界：合成特殊人群、过敏及用药提示。" in html
     assert "diet-lifestyle/constitution-diet.md:2" in html
     assert '<table class="diet-table"' not in html
+
+
+def test_missing_material_candidate_page_has_reason_and_does_not_write(tmp_path):
+    from pathlib import Path
+    from test_diet_contract import _recipe
+
+    def remove_materials(roots):
+        path = Path(roots["diet"]) / "diet-lifestyle" / "constitution-diet.md"
+        path.write_text(_recipe("甲").replace("｜主要材料：虚构材料甲一份", ""),
+                        encoding="utf-8")
+
+    before = []
+    html, path = _render_controlled_diet_page(
+        tmp_path, _generated_diet_report(), configure_kb=remove_materials, before=before)
+
+    assert "候选资料（未自动采用）" in html
+    assert "未自动采用：缺少材料字段" in html
+    assert "合成条目甲" in html
+    assert before == [path.read_bytes()]
 
 
 @pytest.mark.parametrize("diet_disabled", [False, True])

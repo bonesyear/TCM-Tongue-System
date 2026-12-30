@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 
 from src.dimensions import DIMENSIONS
+from src.confidence import current_confidence
+from src.text_analysis import find_term
 import kb_evidence
 import records_store
 import time_utils
@@ -442,10 +444,23 @@ def build_report_input(rec, kb_refs: list | None = None,
          ["苍白", "㿠白", "甲错"]),
         ("黄疸（巩膜黄染、黄如橘皮）", ["黄染", "橘皮"]),
     ]:
-        hits = [k for k in keys if any(k in (v or "") for v in _all_evidence_values(rec))]
-        lines.append(f"  - {label}：" + ("已观测：" + "、".join(hits)
-                                      if hits else "未观测（≠已排除）"))
-    lines.append(f"置信度：{rec.get_confidence() or '未知'}")
+        values = list(_all_evidence_values(rec))
+        hits = []
+        negated = []
+        for key in keys:
+            states = [find_term(value or "", key).state for value in values]
+            if "matched" in states:
+                hits.append(key)
+            elif "negated" in states:
+                negated.append(key)
+        conclusions = []
+        if hits:
+            conclusions.append("已观测：" + "、".join(hits))
+        if negated:
+            conclusions.append("明确否定：" + "、".join(negated))
+        lines.append(f"  - {label}：" + ("；".join(conclusions)
+                                      if conclusions else "未观测（≠已排除）"))
+    lines.append(f"置信度：{current_confidence(rec.get_confidence(), rec.get_covered_dimension_count()) or '未知'}")
     allowed = records_store.allows_no_abnormal_exit(rec)
     lines.append("平人出口：" + ("允许" if allowed else "不得进入平人出口"))
     answered = rec.get_inquiry_answers()

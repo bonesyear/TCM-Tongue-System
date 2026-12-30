@@ -145,6 +145,15 @@ def is_consistent(claimed: Optional[str], dimensions_covered: int) -> bool:
     return claimed_level is from_coverage(dimensions_covered)
 
 
+def current_confidence(claimed: Optional[str], dimensions_covered: int) -> Optional[str]:
+    """有效自报与当前覆盖取更严格者；无自报或非法历史值保留原文。"""
+    recognized = parse_level(claimed)
+    if recognized is None:
+        return claimed
+    levels = list(ConfidenceLevel)
+    return min(recognized, from_coverage(dimensions_covered), key=levels.index).value
+
+
 def prompt_paragraph() -> str:
     """生成 prompt / 文档中引用的置信度规则段落（规则一处定义，多处引用）。"""
     return (
