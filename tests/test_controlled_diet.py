@@ -173,6 +173,51 @@ def test_legacy_combined_material_field_remains_eligible():
     assert result["selected_ids"] == [item["id"]]
 
 
+@pytest.mark.parametrize("material", ["百合", "三七", "合成食材", "百合 10"])
+def test_material_name_or_bare_number_keeps_missing_quantity_marker(material):
+    source = ref(ref()["excerpt"].replace("合成食材 10 克", material))
+    item = describe_candidate(source)
+    result = assemble_automatic_diet([item], {"气虚质"})
+    output = result["diet_advice"]["daily_foods"][0]
+    assert item["selectable"] is True
+    assert item["amount_missing"] is True
+    assert result["selected_ids"] == [item["id"]]
+    assert output["amount_note"] == "原始数量未提供"
+
+
+@pytest.mark.parametrize("material", [
+    "百合 10 克", "百合 10g", "百合 一两", "百合 半杯", "百合 数枚",
+    "百合 适量", "百合 少许", "百合 若干", "百合，数量未提供",
+])
+def test_explicit_quantity_context_does_not_add_missing_marker(material):
+    source = ref(ref()["excerpt"].replace("合成食材 10 克", material))
+    item = describe_candidate(source)
+    result = assemble_automatic_diet([item], {"气虚质"})
+    output = result["diet_advice"]["daily_foods"][0]
+    assert item["selectable"] is True
+    assert item["amount_missing"] is False
+    assert result["selected_ids"] == [item["id"]]
+    assert "amount_note" not in output
+
+
+def test_missing_quantity_note_page_is_read_only(tmp_path):
+    from pathlib import Path
+    from test_diet_contract import _recipe
+
+    def use_named_material(roots):
+        path = Path(roots["diet"]) / "diet-lifestyle" / "constitution-diet.md"
+        path.write_text(_recipe("甲").replace("虚构材料甲一份", "百合"),
+                        encoding="utf-8")
+
+    before = []
+    html, path = _render_controlled_diet_page(
+        tmp_path, _generated_diet_report(), configure_kb=use_named_material, before=before)
+
+    assert "原始数量未提供" in html
+    assert "候选资料（未自动采用）" not in html
+    assert before == [path.read_bytes()]
+
+
 def test_v2_method_usage_and_purpose_cannot_be_altered():
     import records_store
     from report_store import _constitution_diet_output_error
