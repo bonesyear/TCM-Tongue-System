@@ -22,7 +22,7 @@ from src.retrieval.synonym_loader import (
 )
 from src.retrieval.kb_status import kb_file_category
 
-_VIEW_SCHEMA = 4
+_VIEW_SCHEMA = 5
 _CACHE_MARKER = ".kb-unified-cache-v1"
 _MAX_CACHED_VIEWS = 8
 _RETIRE_SECONDS = 3600
@@ -41,8 +41,8 @@ def category_for_shared_file(relative, active):
     return "composite"
 
 
-def _uses_composite_layout(root, owner, shared):
-    if root in shared:
+def _uses_composite_layout(root, owner, active):
+    if list(active.values()).count(root) > 1:
         return True
     try:
         with open(Path(root) / "kb.yaml", encoding="utf-8-sig") as handle:
@@ -56,12 +56,18 @@ def _uses_composite_layout(root, owner, shared):
     except (OSError, UnicodeError):
         pass
     root_path = Path(root)
+    has_standard = False
+    has_generic = False
     for filename in list_kb_files(root):
         relative = Path(filename).relative_to(root_path).as_posix()
         assigned = kb_file_category(relative)
-        if assigned is not None and assigned != owner:
-            return True
-    return False
+        if assigned is None:
+            has_generic = True
+        else:
+            has_standard = True
+            if assigned != owner:
+                return True
+    return len(active) == 1 and has_standard and has_generic
 
 
 def _build_view(active, view):
@@ -77,7 +83,7 @@ def _build_view(active, view):
         root_path = Path(root)
         root_owner = next(category for category, value in active.items()
                           if value == root)
-        composite_layout = _uses_composite_layout(root, root_owner, shared)
+        composite_layout = _uses_composite_layout(root, root_owner, active)
         for filename in list_kb_files(root):
             # 与检索层共用同一文件枚举，包含目录名排除和链接处理语义。
             source = Path(filename)

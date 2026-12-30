@@ -220,14 +220,53 @@ def test_mixed_legacy_composite_isolated_after_cache_warmup(tmp_path):
             for path in root.rglob("*") if path.is_file()} == before
 
 
-def test_composite_generic_file_is_not_assigned_to_only_active_category(tmp_path):
-    root = _package(tmp_path / "all", {
+@pytest.mark.parametrize("manifest", [False, True], ids=["legacy-no-manifest", "composite-manifest"])
+def test_composite_generic_file_is_not_assigned_to_only_active_category(tmp_path, manifest):
+    files = {
         "formulas/ok.md": "方证 ALLOWED_FORMULA",
         "notes/general.md": "方证 UNKNOWN_GENERIC",
-    })
+    }
+    root_path = tmp_path / "all"
+    if manifest:
+        _package(root_path, files)
+    else:
+        for relative, text in files.items():
+            target = root_path / relative
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text(text, encoding="utf-8")
+    before = {path.relative_to(root_path).as_posix(): path.read_bytes()
+              for path in root_path.rglob("*") if path.is_file()}
+
     with pytest.raises(ValueError, match="无法确定类别"):
         retrieve_record_evidence(
-            DailyRecord({"observations": {}}), {"formula": root}, purpose="report")
+            DailyRecord({"observations": {}}), {"formula": str(root_path)}, purpose="report")
+
+    prompt, saved = _simulate_report(tmp_path / "report", {"formula": str(root_path)})
+    assert "UNKNOWN_GENERIC" not in prompt
+    assert "notes/general.md" not in prompt
+    assert saved["formula"]["status"] == "error"
+    assert "无法确定类别" in saved["formula"]["error"]
+    assert {path.relative_to(root_path).as_posix(): path.read_bytes()
+            for path in root_path.rglob("*") if path.is_file()} == before
+
+
+def test_dedicated_custom_directory_still_supplies_allowed_formula(tmp_path):
+    root_path = tmp_path / "dedicated"
+    root = _package(
+        root_path, {"custom/general.md": "方证 ALLOWED_FORMULA"}, "formula")
+    before = {path.relative_to(root_path).as_posix(): path.read_bytes()
+              for path in root_path.rglob("*") if path.is_file()}
+
+    prompt, saved = _simulate_report(tmp_path / "report", {"formula": root})
+
+    assert "ALLOWED_FORMULA" in prompt
+    assert saved["formula"]["status"] == "retrieved"
+    assert len(saved["formula"]["refs"]) == 1
+    ref = saved["formula"]["refs"][0]
+    assert "ALLOWED_FORMULA" in ref["excerpt"]
+    assert ref["category"] == "formula"
+    assert {path.relative_to(root_path).as_posix(): path.read_bytes()
+            for path in root_path.rglob("*") if path.is_file()} == before
 
 
 def test_diet_only_edit_preserves_report_candidates(tmp_path):
